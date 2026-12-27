@@ -5,6 +5,7 @@ from functools import wraps
 from urllib.parse import quote
 import requests
 from flask import Flask, request, jsonify, session, redirect, render_template
+from flask_socketio import SocketIO, emit
 from werkzeug.security import generate_password_hash, check_password_hash
 
 BASE = Path(__file__).resolve().parent
@@ -16,6 +17,8 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 CREDIT_SECONDS = 2 * 60 * 60
 app = Flask(__name__, template_folder=str(BASE / "templates"))
 app.secret_key = SECRET_KEY
+socketio = SocketIO(app, cors_allowed_origins=[])
+CONNECTED = set()
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 LOCK = threading.RLock()
 PROCESSES = {}
@@ -63,10 +66,13 @@ def init_db():
         c.commit()
 
 def add_log(uid, message):
+    stamp = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
     with db() as c:
         c.execute("INSERT INTO logs(user_id,created_at,message) VALUES(?,?,?)",
-                  (uid, datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S"), str(message)[:2000]))
+                  (uid, stamp, str(message)[:2000]))
         c.commit()
+        u = c.execute("SELECT username,bot_name FROM users WHERE id=?", (uid,)).fetchone()
+    socketio.emit("new_log", {"user": (u["bot_name"] or u["username"]) if u else str(uid), "data": str(message), "msg": str(message)})
 
 def user_required(fn):
     @wraps(fn)
@@ -139,6 +145,7 @@ def start_user_bot(u, resume=False):
         out.close()
         return False, "Could not start bot process: " + str(e)
     PROCESSES[uid] = proc
+    out.close()
     expires = now + remaining
     with db() as c:
         c.execute("UPDATE users SET running=1,pid=?,started_at=?,expires_at=?,remaining=? WHERE id=?",
@@ -162,6 +169,17 @@ def monitor_processes():
                     with db() as c: c.execute("UPDATE users SET running=0,pid=NULL,remaining=MAX(0,expires_at-?) WHERE id=?", (time.time(),u["id"])); c.commit()
                     add_log(u["id"], "Bot process exited.")
 threading.Thread(target=monitor_processes, daemon=True).start()
+
+
+@socketio.on("connect")
+def socket_connect():
+    CONNECTED.add(request.sid)
+    emit("user_count", {"count": len(CONNECTED)}, broadcast=True)
+
+@socketio.on("disconnect")
+def socket_disconnect():
+    CONNECTED.discard(request.sid)
+    socketio.emit("user_count", {"count": len(CONNECTED)})
 
 @app.get("/")
 def home():
@@ -468,4 +486,4 @@ if __name__=="__main__":
     init_db()
     if not ADMIN_PASSWORD:
         print("WARNING: Set ADMIN_PASSWORD and SECRET_KEY in hosting environment.")
-    app.run(host="0.0.0.0",port=int(os.environ.get("PORT","8080")),debug=False)
+    socketio.run(app,host="0.0.0.0",port=int(os.environ.get("PORT","8080")),debug=False,allow_unsafe_werkzeug=True)
