@@ -112,14 +112,23 @@ def start_user_bot(u, resume=False):
     uid = int(u["id"])
     if uid in PROCESSES and PROCESSES[uid].poll() is None:
         return False, "BOT IS ALREADY RUNNING"
-    bot_uid, bot_pw = (u["bot_uid"] or "").strip(), u["bot_password"] or ""
-    if not bot_uid or not bot_pw: return False, "Enter bot UID and password."
+    bot_uid = (u["bot_uid"] or "").strip()
+    cred_path = DATA / ("user_%s_bot.txt" % uid)
+    try:
+        values = {}
+        for line in cred_path.read_text(encoding="utf-8").splitlines():
+            if "=" in line:
+                k, v = line.split("=", 1); values[k.strip()] = v.strip()
+        bot_pw = values.get("bot_password", "")
+    except Exception:
+        bot_pw = ""
+    if not bot_uid or not bot_pw: return False, "Enter bot UID and password again."
     now = time.time()
     remaining = float(u["remaining"] or 0) if resume else CREDIT_SECONDS
     if remaining <= 0: remaining = CREDIT_SECONDS
     env = os.environ.copy()
-    env.update({"BOT_UID":bot_uid, "BOT_PASSWORD":bot_pw, "REGION_PREF":os.environ.get("REGION_PREF","BD"),
-                "PYTHONUNBUFFERED":"1", "BOT_CREDENTIALS_FILE":str(DATA / "no-user-bot-file")})
+    env.update({"BOT_UID":bot_uid, "REGION_PREF":os.environ.get("REGION_PREF","BD"),
+                "PYTHONUNBUFFERED":"1", "BOT_CREDENTIALS_FILE":str(cred_path)})
     log_path = DATA / ("user_%s.log" % uid)
     out = open(log_path, "a", encoding="utf-8")
     try:
@@ -156,6 +165,7 @@ threading.Thread(target=monitor_processes, daemon=True).start()
 
 @app.get("/")
 def home():
+    if session.get("admin"): return redirect("/admin-login")
     if not session.get("user_id"): return redirect("/login")
     return render_template("index.html")
 
@@ -234,8 +244,12 @@ def control():
         if int(u["credits"])<1: return jsonify(status="error",message="Not enough credits."),402
         with db() as c: c.execute("UPDATE users SET credits=credits-1 WHERE id=?",(u["id"],)); c.commit()
         u=get_user(u["id"])
+    cred_path = DATA / ("user_%s_bot.txt" % u["id"])
+    cred_path.write_text("bot_uid=%s\\nbot_password=%s\\n" % (uid, pw), encoding="utf-8")
+    try: os.chmod(cred_path, 0o600)
+    except OSError: pass
     with db() as c:
-        c.execute("UPDATE users SET bot_uid=?,bot_password=?,bot_name=? WHERE id=?",(uid,pw,name,u["id"])); c.commit()
+        c.execute("UPDATE users SET bot_uid=?,bot_password='',bot_name=? WHERE id=?",(uid,name,u["id"])); c.commit()
     u=get_user(u["id"])
     ok,result=start_user_bot(u,resume=bool(u["remaining"]))
     if not ok: return jsonify(status="error",message=result),500
