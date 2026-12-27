@@ -247,6 +247,9 @@ def control():
     if action not in ("start","stop","restart","force","force_kill","clear"): return jsonify(status="error",message="Unknown action."),400
     if action=="clear":
         with db() as c: c.execute("DELETE FROM logs WHERE user_id=?",(u["id"],)); c.commit()
+        log_path=DATA/("user_%s.log"%u["id"])
+        try: log_path.write_text("",encoding="utf-8")
+        except OSError: pass
         return jsonify(status="success",message="Logs cleared.")
     if action in ("stop","force","force_kill"):
         stop_user_bot(u, save_remaining=True)
@@ -270,7 +273,10 @@ def control():
         c.execute("UPDATE users SET bot_uid=?,bot_password='',bot_name=? WHERE id=?",(uid,name,u["id"])); c.commit()
     u=get_user(u["id"])
     ok,result=start_user_bot(u,resume=bool(u["remaining"]))
-    if not ok: return jsonify(status="error",message=result),500
+    if not ok:
+        if not u["remaining"]:
+            with db() as c: c.execute("UPDATE users SET credits=credits+1 WHERE id=?",(u["id"],)); c.commit()
+        return jsonify(status="error",message=result),500
     started,expires,rem=result
     return jsonify(status="success",message="Bot started.",running=True,started_at=datetime.fromtimestamp(started).isoformat(),expires_at=datetime.fromtimestamp(expires).isoformat(),rem_sec=int(rem))
 
@@ -339,7 +345,13 @@ def admin_user_logs():
         u=c.execute("SELECT id,username FROM users WHERE id=?",(user_id,)).fetchone()
         rows=c.execute("SELECT created_at,message FROM logs WHERE user_id=? ORDER BY id DESC LIMIT ?",(user_id,min(500,request.args.get("limit",400,type=int)))).fetchall()
     if not u:return jsonify(status="error",message="User not found."),404
-    return jsonify(status="success",user=dict(u),logs=[dict(x,session_name="bot") for x in reversed(rows)])
+    path=DATA/("user_%s.log"%user_id)
+    file_rows=[]
+    if path.exists():
+        try: file_rows=[{"created_at":"","message":line.rstrip(),"session_name":"bot"} for line in path.read_text(errors="replace").splitlines()[-300:]]
+        except OSError: pass
+    history=[dict(x,session_name="bot") for x in reversed(rows)]
+    return jsonify(status="success",user=dict(u),logs=(history+file_rows)[-500:])
 
 @app.post("/api/admin/action")
 @admin_required
@@ -412,6 +424,8 @@ def admin_credit():
             target=int(d.get("user_id",0)); u=c.execute("SELECT * FROM users WHERE id=? AND role='user'",(target,)).fetchone()
             if not u:return jsonify(status="error",message="User not found."),404
             stop_user_bot(u,False); c.execute("DELETE FROM users WHERE id=?",(target,));c.execute("DELETE FROM logs WHERE user_id=?",(target,));c.commit()
+            try: (DATA/("user_%s_bot.txt"%target)).unlink(missing_ok=True)
+            except OSError: pass
             return jsonify(status="success",message="User deleted.")
         if action=="create_coupon":
             code=str(d.get("code") or secrets.token_hex(4).upper()).upper()
