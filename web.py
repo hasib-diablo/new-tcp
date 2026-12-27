@@ -114,27 +114,34 @@ def stop_user_bot(u, save_remaining=True):
         c.commit()
     add_log(uid, "Bot stopped.")
 
+CREDENTIALS_FILE = Path(os.environ.get("BOT_CREDENTIALS_FILE", BASE / "bot.txt")).expanduser().resolve()
+
+def read_bot_credentials():
+    values = {}
+    try:
+        for line in CREDENTIALS_FILE.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            values[key.strip().lower()] = value.strip()
+    except OSError:
+        return "", ""
+    return values.get("bot_uid", ""), values.get("bot_password", "")
+
 def start_user_bot(u, resume=False):
     uid = int(u["id"])
     if uid in PROCESSES and PROCESSES[uid].poll() is None:
         return False, "BOT IS ALREADY RUNNING"
-    bot_uid = (u["bot_uid"] or "").strip()
-    cred_path = DATA / ("user_%s_bot.txt" % uid)
-    try:
-        values = {}
-        for line in cred_path.read_text(encoding="utf-8").splitlines():
-            if "=" in line:
-                k, v = line.split("=", 1); values[k.strip()] = v.strip()
-        bot_pw = values.get("bot_password", "")
-    except Exception:
-        bot_pw = ""
-    if not bot_uid or not bot_pw: return False, "Enter bot UID and password again."
+    bot_uid, bot_pw = read_bot_credentials()
+    if not bot_uid or not bot_pw:
+        return False, "bot.txt not found or bot_uid/bot_password is missing."
     now = time.time()
     remaining = float(u["remaining"] or 0) if resume else CREDIT_SECONDS
     if remaining <= 0: remaining = CREDIT_SECONDS
     env = os.environ.copy()
     env.update({"BOT_UID":bot_uid, "REGION_PREF":os.environ.get("REGION_PREF","BD"),
-                "PYTHONUNBUFFERED":"1", "BOT_CREDENTIALS_FILE":str(cred_path)})
+                "PYTHONUNBUFFERED":"1", "BOT_CREDENTIALS_FILE":str(CREDENTIALS_FILE)})
     log_path = DATA / ("user_%s.log" % uid)
     out = open(log_path, "a", encoding="utf-8")
     try:
@@ -257,21 +264,14 @@ def control():
         return jsonify(status="success",message="Bot stopped.",running=False,rem_sec=int(stopped_user["remaining"] or 0))
     if u["running"] and action=="start":
         return jsonify(status="error",message="BOT IS ALREADY RUNNING",running=True),409
-    uid=str(d.get("uid") or u["bot_uid"] or "").strip()
-    pw=str(d.get("pw") or d.get("password") or u["bot_password"] or "")
     name=str(d.get("name") or "DIABLO").strip()[:40]
-    if not uid or not pw: return jsonify(status="error",message="Enter bot UID and password."),400
     if u["running"] and action=="restart": stop_user_bot(u,save_remaining=True); u=get_user(u["id"])
     elif not u["running"] and not u["remaining"]:
         if int(u["credits"])<1: return jsonify(status="error",message="Not enough credits."),402
         with db() as c: c.execute("UPDATE users SET credits=credits-1 WHERE id=?",(u["id"],)); c.commit()
         u=get_user(u["id"])
-    cred_path = DATA / ("user_%s_bot.txt" % u["id"])
-    cred_path.write_text("bot_uid=%s\nbot_password=%s\n" % (uid, pw), encoding="utf-8")
-    try: os.chmod(cred_path, 0o600)
-    except OSError: pass
     with db() as c:
-        c.execute("UPDATE users SET bot_uid=?,bot_password='',bot_name=? WHERE id=?",(uid,name,u["id"])); c.commit()
+        c.execute("UPDATE users SET bot_name=? WHERE id=?",(name,u["id"])); c.commit()
     u=get_user(u["id"])
     ok,result=start_user_bot(u,resume=bool(u["remaining"]))
     if not ok:
