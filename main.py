@@ -3837,13 +3837,13 @@ class BotInstance:
                 clean_t = _clean_track_title(r["title"], max_len=24)
                 dur = r.get("duration") or "?"
                 lines.append(f"[FFFFFF]{i+1}. [00FFFF]{clean_t} [AAAAAA]({dur})")
-            lines.append("[00FF00]Reply 1-5 to play")
+            lines.append("[00FF00]Reply !1-!5 to play")
             await self._send_chat_reply(reply_id, chat_type, "\n".join(lines))
         elif low == "/search":
             await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /search <song name>")
-        elif cmd in ("1", "2", "3", "4", "5") and self.temp_search_results:
+        elif cmd in ("!1", "!2", "!3", "!4", "!5") and self.temp_search_results:
             if self.playlist_chat_id in (None, chat_id, reply_id, sender_uid):
-                idx = int(cmd) - 1
+                idx = int(cmd[1:]) - 1
                 if 0 <= idx < len(self.temp_search_results):
                     selected = self.temp_search_results[idx]
                     self.temp_search_results.clear()
