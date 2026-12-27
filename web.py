@@ -392,7 +392,7 @@ def admin_credit():
             return jsonify(status="success",message=f"Generated {len(generated)} coupon(s).",generated=generated)
         if action=="import_coupons":
             credits=max(1,min(10000,int(d.get("credits",4))))
-            codes=[x.strip().upper() for x in str(d.get("codes","")).replace(",", "\\n").splitlines() if x.strip()]
+            codes=[x.strip().upper() for x in str(d.get("codes","")).replace(",", "\n").splitlines() if x.strip()]
             added=0; duplicates=[]; invalid=[]
             for code in codes:
                 if not re.fullmatch(r"[A-Z0-9_-]{4,40}",code):
