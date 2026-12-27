@@ -350,6 +350,28 @@ def admin_action():
 def admin_credit():
     d=request.get_json(silent=True) or {}; action=d.get("action")
     with db() as c:
+        if action=="generate_coupons":
+            credits=max(1,min(10000,int(d.get("credits",4))))
+            count=max(1,min(100,int(d.get("count",1))))
+            generated=[]
+            for _ in range(count):
+                code=secrets.token_hex(5).upper()
+                c.execute("INSERT INTO coupons(code,credits,max_uses) VALUES(?,?,1)",(code,credits))
+                generated.append({"code":code,"short_url":""})
+            c.commit()
+            return jsonify(status="success",message=f"Generated {len(generated)} coupon(s).",generated=generated)
+        if action=="import_coupons":
+            credits=max(1,min(10000,int(d.get("credits",4))))
+            codes=[x.strip().upper() for x in str(d.get("codes","")).replace(",", "\\n").splitlines() if x.strip()]
+            added=0; duplicates=[]; invalid=[]
+            for code in codes:
+                if not re.fullmatch(r"[A-Z0-9_-]{4,40}",code):
+                    invalid.append(code); continue
+                try:
+                    c.execute("INSERT INTO coupons(code,credits,max_uses) VALUES(?,?,1)",(code,credits)); added+=1
+                except sqlite3.IntegrityError: duplicates.append(code)
+            c.commit()
+            return jsonify(status="success",message=f"Imported {added} coupon(s).",added=added,duplicates=duplicates,invalid=invalid,failed=[])
         if action=="overview":
             users=[dict(x) for x in c.execute("SELECT id,username,credits,role FROM users ORDER BY id").fetchall()]
             coupons=[dict(x) for x in c.execute("SELECT * FROM coupons ORDER BY id DESC").fetchall()]
