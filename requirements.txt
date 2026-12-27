@@ -13,3 +13,4 @@ opuslib
 flask
 yt-dlp
 edge-tts
+Flask-SocketIO
