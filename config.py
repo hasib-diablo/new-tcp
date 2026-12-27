@@ -1,10 +1,10 @@
 # DIABLO TCP configuration
-# Bot account credentials are read from bot.txt (never commit that file).
+# Bot account credentials are read only from bot.txt (never commit that file).
 import os
 from pathlib import Path
 
 def _read_bot_credentials():
-    path = Path(os.environ.get("BOT_CREDENTIALS_FILE", "bot.txt"))
+    path = Path(os.environ.get("BOT_CREDENTIALS_FILE", Path(__file__).resolve().parent / "bot.txt"))
     values = {}
     if path.is_file():
         for raw in path.read_text(encoding="utf-8").splitlines():
@@ -13,7 +13,7 @@ def _read_bot_credentials():
                 continue
             key, value = line.split("=", 1)
             values[key.strip().lower()] = value.strip()
-    return values.get("bot_uid", os.environ.get("BOT_UID", "")), values.get("bot_password", os.environ.get("BOT_PASSWORD", ""))
+    return values.get("bot_uid", ""), values.get("bot_password", "")
 
 UID, PW = _read_bot_credentials()
 REGION_PREF = os.environ.get("REGION_PREF", "BD")
