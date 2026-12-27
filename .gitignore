@@ -1,0 +1,6 @@
+# Private bot credentials and runtime data
+bot.txt
+/data/
+*.db
+__pycache__/
+*.py[cod]
