@@ -253,7 +253,8 @@ def control():
         return jsonify(status="success",message="Logs cleared.")
     if action in ("stop","force","force_kill"):
         stop_user_bot(u, save_remaining=True)
-        return jsonify(status="success",message="Bot stopped.",running=False,rem_sec=max(0,float(u["expires_at"] or time.time())-time.time()))
+        stopped_user=get_user(u["id"])
+        return jsonify(status="success",message="Bot stopped.",running=False,rem_sec=int(stopped_user["remaining"] or 0))
     if u["running"] and action=="start":
         return jsonify(status="error",message="BOT IS ALREADY RUNNING",running=True),409
     uid=str(d.get("uid") or u["bot_uid"] or "").strip()
