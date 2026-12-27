@@ -245,7 +245,7 @@ def control():
         with db() as c: c.execute("UPDATE users SET credits=credits-1 WHERE id=?",(u["id"],)); c.commit()
         u=get_user(u["id"])
     cred_path = DATA / ("user_%s_bot.txt" % u["id"])
-    cred_path.write_text("bot_uid=%s\\nbot_password=%s\\n" % (uid, pw), encoding="utf-8")
+    cred_path.write_text("bot_uid=%s\nbot_password=%s\n" % (uid, pw), encoding="utf-8")
     try: os.chmod(cred_path, 0o600)
     except OSError: pass
     with db() as c:
@@ -289,6 +289,29 @@ def legacy_admin():
         with db() as c: users=c.execute("SELECT username,credits,running FROM users WHERE role='user'").fetchall()
         return jsonify(status="success",users=[dict(x) for x in users])
     return jsonify(status="error",message="Unsupported action."),400
+
+
+@app.post("/api/admin/files")
+@admin_required
+def admin_files_legacy():
+    d=request.get_json(silent=True) or {}; action=d.get("action")
+    name=str(d.get("filename",""))
+    p=(BASE/name).resolve()
+    if p.parent!=BASE.resolve() or not p.is_file() or name in (".env","bot.txt","users.db"):
+        return jsonify(status="error",message="File access denied."),403
+    if action=="read": return jsonify(status="success",content=p.read_text(errors="replace")[:500000])
+    if action=="write":
+        p.write_text(str(d.get("content","")),encoding="utf-8")
+        return jsonify(status="success",message="File saved.")
+    return jsonify(status="error",message="Unknown action."),400
+
+@app.post("/api/admin/broadcast")
+@admin_required
+def admin_broadcast_legacy():
+    global BROADCAST
+    d=request.get_json(silent=True) or {}
+    BROADCAST=str(d.get("message",""))[:1000]
+    return jsonify(status="success",message="Broadcast queued.")
 
 @app.get("/api/admin/user-logs")
 @admin_required
