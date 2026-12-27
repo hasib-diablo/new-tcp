@@ -1,0 +1,15 @@
+aiohttp
+httpx
+requests
+urllib3
+pycryptodome
+protobuf>=6.30.0
+protobuf-decoder
+google-play-scraper
+cfonts
+PyJWT
+psutil
+opuslib
+flask
+yt-dlp
+edge-tts
