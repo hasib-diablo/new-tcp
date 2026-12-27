@@ -1,14 +1,20 @@
-# ===============================================================
-#   @ShihabXOFC — CONFIG FILE
-#   Set your bot UID, password, region, and admin UID below
-# ===============================================================
+# DIABLO TCP configuration
+# Bot account credentials are read from bot.txt (never commit that file).
+import os
+from pathlib import Path
 
-# --- Bot Account Credentials ---
-UID = '8416834570'
-PW  = 'EFA78949F2D5A617EF0A6296E4EF1C198697A2AC02FF8B809A2BDE24D9CD4956'
+def _read_bot_credentials():
+    path = Path(os.environ.get("BOT_CREDENTIALS_FILE", "bot.txt"))
+    values = {}
+    if path.is_file():
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            values[key.strip().lower()] = value.strip()
+    return values.get("bot_uid", os.environ.get("BOT_UID", "")), values.get("bot_password", os.environ.get("BOT_PASSWORD", ""))
 
-# --- Target Region ---
-REGION_PREF = "BD"
-
-# --- Admin UID ---
-ADMIN_UID = "YOUR_ADMIN_UID"
+UID, PW = _read_bot_credentials()
+REGION_PREF = os.environ.get("REGION_PREF", "BD")
+ADMIN_UID = os.environ.get("ADMIN_UID", "YOUR_ADMIN_UID")
