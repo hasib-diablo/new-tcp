@@ -4158,6 +4158,9 @@ async def MaiiiinE():
 
     Uid = UID
     Pw  = PW
+    if not Uid or not Pw:
+        log("ERROR", "Missing bot.txt credentials. Set bot_uid= and bot_password= in bot.txt.")
+        return
 
     print_banner()
     log("INFO", "Starting login sequence...")
